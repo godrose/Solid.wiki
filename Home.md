@@ -30,3 +30,91 @@ The ```IIocContainerRegistrator``` contains various options for registering depe
 The ```IIocContainerResolver``` contains methods for resolving dependencies. I would like to stress again that this functionality should be used only after a careful thought. The main usage patterns for this use case are the application root and the dynamically created objects which require external dependencies (in this case a factory pattern is used).
 
 There are also a couple of marker interfaces which are used for the adapters to the existing IoC containers. 
+
+# Extensibility
+
+There are cases when a certain object's functionality needs to be extended. Preferably this should be achieved without modifying its current implementation and thus preserving the Open-Close principle. There is an existing extension mechanism in .NET - using static classes and static methods. The **Solid** adds a solution for the case where the functionality needs to be added and invoked somewhat later in the object's lifetime. So, in a sense, it's an implementation of the *Builder* pattern without the *Build* method.
+
+The basic unit of encapsulation in this case is the **middleware** which is modeled by the ```IMiddleware<T>```.
+Naturally, there's also an interface for containing the middlewares which also marks the object as an extensible one. It's called ```IExtensible<T>```. 
+
+Consider the following example where we have an existing bootstrapper that exposes certain interface:
+```
+public class BootstrapperBase : IBootstrapper, IExtensible<IBootstrapper>
+{
+///some existing implementation
+}
+```
+We could, of course, write an extension method to attach new functionality. But in this case we would like to defer the invocation of the functionality and store it inside the class to be invoked later. In such case we add a new middleware:
+```
+    /// <summary>
+    /// Initializes view locator.
+    /// </summary>    
+    public class InitializeViewLocatorMiddleware : IMiddleware<IBootstrapper>
+    {
+        /// <summary>
+        /// Applies the middleware on the specified object.
+        /// </summary>
+        /// <param name="object">The object.</param>
+        /// <returns></returns>
+        public IBootstrapper Apply(IBootstrapper @object)
+        {
+            InitializeViewLocator(@object);
+            return @object;
+        }
+
+        private readonly Dictionary<string, Type> _typedic = new Dictionary<string, Type>();
+
+        private void InitializeViewLocator(IBootstrapper bootstrapper)
+        {
+            //overriden for performance reasons (Assembly caching)
+            ViewLocator.LocateTypeForModelType = (modelType, displayLocation, context) =>
+            {
+                var viewTypeName = modelType.FullName.Substring(0, modelType.FullName.IndexOf("`") < 0
+                    ? modelType.FullName.Length
+                    : modelType.FullName.IndexOf("`")
+                    ).Replace("Model", string.Empty);
+
+                if (context != null)
+                {
+                    viewTypeName = viewTypeName.Remove(viewTypeName.Length - 4, 4);
+                    viewTypeName = viewTypeName + "." + context;
+                }
+
+                Type viewType;
+                if (!_typedic.TryGetValue(viewTypeName, out viewType))
+                {
+                    _typedic[viewTypeName] = viewType = (from assembly in bootstrapper.Assemblies
+                                                         from type in assembly
+#if NET45
+                                                         .GetExportedTypes()
+#endif
+#if WINDOWS_UWP || NETFX_CORE || WIN81
+                                                         .DefinedTypes
+#endif
+                                                         where type.FullName == viewTypeName
+                                                         select type
+#if WINDOWS_UWP || NETFX_CORE || WIN81
+                                                         .AsType()
+#endif
+                                                         ).FirstOrDefault();
+                }
+
+                return viewType;
+            };
+            ViewLocator.LocateForModelType = (modelType, displayLocation, context) =>
+            {
+                var viewType = ViewLocator.LocateTypeForModelType(modelType, displayLocation, context);
+
+                return viewType == null
+                    ? new TextBlock
+                    {
+                        Text = $"Cannot find view for\nModel: {modelType}\nContext: {context} ."
+                    }
+                    : ViewLocator.GetOrCreateViewType(viewType);
+            };
+        }
+    }    
+```
+Here we use the exposed property *Assemblies* to attach new functionality and store it inside the existing class.
+Then we can invoke it when we want. Remember the missing *Build* method?
