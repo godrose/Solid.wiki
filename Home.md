@@ -11,3 +11,22 @@ The **Extensibility** aspect is addressed by defining an abstraction for reusabl
 The **Composition** aspect is the only one that has concrete implementation. In essense, it provides a unified way of composing application blocks, including assemblies and composition modules, for further consumption.
 
 Additionally, the Solid library contains various interfaces and implementation for some of the Design Patterns, including **IAcceptor** for the *Visitor* pattern, **IMemento<T>** for the *Memento* pattern and so on. This saves a lot of duplicate code when such a pattern is used in the app development.
+
+# Inversion-Of-Control
+
+The Inversion-of-Control component is a vital part of all mid and large-scale projects. When implemented correctly it provides great value to the developers and lays foundation for extensibility and testability. Originally it included three explicit stages: Register-Resolve-Release. Nowadays the *Release* stage is rarely invoked explicitly, the *Resolve* stage should not be invoked at all in the app code as it ultimately leads to the [ServiceLocator](http://blog.ploeh.dk/2010/02/03/ServiceLocatorisanAnti-Pattern/) anti-pattern (*with few exceptions*). The *Register* stage is the one where all dependencies are wired up. 
+
+There are two main interfaces in the **IoC** component of the **Solid** framework
+```
+IIocContainerRegistrator
+```
+and 
+```
+IIocContainerResolver
+```
+
+The ```IIocContainerRegistrator``` contains various options for registering dependencies, both in generic and type-explicit way. It is not meant to include all possible lifetime styles and registration options because that would result in a very large God-class like interface. Instead it focuses on the most common cases that are used in the application development, both at the client and the server.
+
+The ```IIocContainerResolver``` contains methods for resolving dependencies. I would like to stress again that this functionality should be used only after a careful thought. The main usage patterns for this use case are the application root and the dynamically created objects which require external dependencies (in this case a factory pattern is used).
+
+There are also a couple of marker interfaces which are used for the adapters to the existing IoC containers. 
