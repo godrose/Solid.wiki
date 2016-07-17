@@ -118,3 +118,11 @@ We could, of course, write an extension method to attach new functionality. But 
 ```
 Here we use the exposed property *Assemblies* to attach new functionality and store it inside the existing class.
 Then we can invoke it when we want. Remember the missing *Build* method?
+
+# Modularity
+
+As the applications evolve they start to include more different concerns and third-party components. Frequently you would like to decouple the domain and application interfaces from their actual implementation. This means you will have to encapsulate all component-related activities in one assembly and this will eventually include the third-party engine initialization and/or dependency registrations. The modularity comes to your rescue. 
+There are three kinds of modules:
+``` ICompositionModule<TIocContainer>``` which allows registering dependencies into the passed ioc container abstraction.
+``` IPlainCompositionModule``` which allows parameterless registrations; primarily used for third-party engine initialization.
+```IHierarchicalCompositionModule``` - allows injection collection of other modules; rarely used, mostly in the presentation layer.
